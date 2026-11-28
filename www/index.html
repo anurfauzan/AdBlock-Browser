@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdBlock Browser</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 24px 16px; background: #f7f7f7; color: #222; text-align: center; }
+  h1 { font-size: 28px; margin: 24px 0 4px; }
+  h1 span { color: #1a73e8; }
+  p.sub { color: #666; margin: 0 0 20px; }
+  form { display: flex; max-width: 420px; margin: 0 auto 20px; }
+  input[type=text] { flex: 1; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 24px 0 0 24px; outline: none; min-width: 0; }
+  button { padding: 12px 20px; font-size: 16px; background: #1a73e8; color: #fff; border: none; border-radius: 0 24px 24px 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 420px; margin: 0 auto; }
+  .grid a { flex: 1 1 40%; padding: 14px; background: #fff; border: 1px solid #ddd; border-radius: 12px; text-decoration: none; color: #222; font-size: 16px; }
+  .note { margin-top: 28px; color: #888; font-size: 13px; }
+</style>
+</head>
+<body>
+  <h1>AdBlock <span>Browser</span></h1>
+  <p class="sub">🛡️ Iklan diblokir otomatis saat browsing</p>
+  <form action="https://www.google.com/search" method="get">
+    <input type="text" name="q" placeholder="Cari di Google..." autocomplete="off">
+    <button type="submit">Cari</button>
+  </form>
+  <div class="grid">
+    <a href="https://www.youtube.com">▶️ YouTube</a>
+    <a href="https://www.google.com">🔍 Google</a>
+    <a href="https://www.tiktok.com">🎵 TikTok</a>
+    <a href="https://id.wikipedia.org">📖 Wikipedia</a>
+  </div>
+  <p class="note">Ketik alamat web di kolom atas, atau pakai tombol di bawah untuk Riwayat &amp; Bookmark.</p>
+  <script src="js/blocklist.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

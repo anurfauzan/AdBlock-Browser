@@ -1,0 +1,47 @@
+// Daftar domain iklan yang diblokir AdBlock Browser.
+// Satu-satunya sumber daftar ini: dibaca MainActivity.java dari aset
+// (www/js/blocklist.js) saat aplikasi mulai, lalu dipakai di
+// WebViewClient.shouldInterceptRequest().
+// JANGAN taruh tanda kutip ganda di komentar file ini (regex parser Java).
+var ADBLOCK_DOMAINS = [
+  "doubleclick.net",
+  "googlesyndication.com",
+  "googleadservices.com",
+  "googletagmanager.com",
+  "adservice.google.com",
+  "pagead2.googlesyndication.com",
+  "adnxs.com",
+  "criteo.com",
+  "criteo.net",
+  "amazon-adsystem.com",
+  "ads.yahoo.com",
+  "scorecardresearch.com",
+  "adsrvr.org",
+  "moatads.com",
+  "pubmatic.com",
+  "rubiconproject.com",
+  "openx.net",
+  "smartadserver.com",
+  "taboola.com",
+  "outbrain.com",
+  "connect.facebook.net",
+  "ads.twitter.com",
+  "ads.linkedin.com",
+  "ads.pinterest.com",
+  "doubleverify.com",
+  "adsafeprotected.com",
+  "quantserve.com",
+  "adroll.com",
+  "bidswitch.net",
+  "casalemedia.com",
+  "advertising.com",
+  "tribalfusion.com",
+  "exoclick.com",
+  "popads.net",
+  "propellerads.com",
+  "adcash.com",
+  "revenuehits.com",
+  "yandexadexchange.net",
+  "adform.net",
+  "flashtalking.com"
+];

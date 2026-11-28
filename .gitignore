@@ -1,0 +1,11 @@
+# Signing key - JANGAN PERNAH di-commit
+debug.keystore
+*.keystore
+*.jks
+
+# Artefak intermediate build
+build-apk/
+*.idsig
+
+# Salinan aset hasil sync build (sumber asli di www/)
+android/app/src/main/assets/
