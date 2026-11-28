@@ -24,7 +24,7 @@ AdBlock-Browser/
 ├── README.md
 ├── PROJECT_STATUS.md
 ├── build.sh                        # script build manual (tanpa Gradle)
-├── AdBlock_Browser.apk             # APK v1.0 siap instal (debug-signed)
+├── AdBlock_Browser.apk             # APK v1.0 — TIDAK di-commit (biner, lihat bawah)
 ├── www/
 │   ├── index.html                  # homepage (pencarian Google + shortcut)
 │   └── js/
@@ -70,6 +70,10 @@ export PATH="$HOME/opt/jdk-17/bin:$PATH"
 Catatan: APK v1.0 di repo ini memakai debug signature. Untuk rilis
 Play Store, build ulang dengan keystore rilis sendiri dan jangan pernah
 commit keystore atau password-nya.
+
+Catatan: APK v1.0 tidak ikut di-commit ke repo ini karena jalur upload
+GitHub yang tersedia hanya menerima file teks (UTF-8). APK tersedia di
+lampiran chat pengiriman, atau tambahkan sebagai asset di GitHub Release.
 
 ## Keamanan
 
