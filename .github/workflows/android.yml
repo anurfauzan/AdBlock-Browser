@@ -6,9 +6,10 @@ name: Android CI
 
 on:
   push:
-    branches: [ work/lynn-gradle ]
+    branches: [ work/lynn-gradle, main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -26,22 +27,17 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      # gradle-wrapper.jar adalah file biner yang belum masuk repo
-      # (jalur upload yang tersedia hanya menerima teks). Kalau belum
-      # ada, unduh dari repo resmi gradle/gradle tag v8.7.0 dan
-      # verifikasi SHA-256-nya sebelum dipakai.
-      - name: Ensure Gradle wrapper jar
+      # gradle-wrapper.jar SUDAH ada di repo (di-commit ke main).
+      # Verifikasi keberadaan + SHA-256 resmi Gradle 8.7.
+      # JANGAN mengunduh JAR sebagai fallback: kalau file tidak ada
+      # atau hash-nya tidak cocok, build harus GAGAL di sini.
+      - name: Verify Gradle wrapper jar
         run: |
           JAR=gradle/wrapper/gradle-wrapper.jar
           EXPECTED=cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8
-          if [ -f "$JAR" ]; then
-            echo "gradle-wrapper.jar sudah ada di repo, verifikasi SHA-256..."
-            echo "$EXPECTED  $JAR" | sha256sum -c -
-          else
-            echo "gradle-wrapper.jar belum ada di repo, unduh dari gradle/gradle v8.7.0..."
-            curl -fsSL -o "$JAR" https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradle/wrapper/gradle-wrapper.jar
-            echo "$EXPECTED  $JAR" | sha256sum -c -
-          fi
+          test -f "$JAR" || { echo "ERROR: $JAR tidak ada di repo"; exit 1; }
+          echo "gradle-wrapper.jar ada, verifikasi SHA-256..."
+          echo "$EXPECTED  $JAR" | sha256sum -c -
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
