@@ -55,10 +55,38 @@
   pemakaian pertama yang teramati, tanpa rincian situs yang dibuka).
 - Tidak ada klaim semua iklan terblokir.
 
+## Migrasi ke Gradle (branch `work/lynn-gradle`, 30 Nov 2026)
+
+- Struktur standar Gradle: `app/src/main/` (manifest, `java/`, `assets/www/`);
+  config: `settings.gradle`, `build.gradle` (AGP 8.5.2), `app/build.gradle`,
+  `gradle.properties`, wrapper Gradle 8.7 (`gradlew`, `gradlew.bat`,
+  `gradle/wrapper/gradle-wrapper.properties`).
+- Identitas dipertahankan: package `com.fauzan.adblockbrowser`, minSdk 24,
+  targetSdk 34, versionCode 1, versionName 1.0, Java 11, tanpa dependency
+  eksternal. `MainActivity.java` dan `assets/www/` byte-identik dengan v1.0
+  (seluruh 11 fitur dipertahankan, tanpa perubahan kode aplikasi).
+- `build.sh` disimpan sebagai referensi legacy sampai build Gradle terbukti.
+- **Build lokal di VM TIDAK BISA jalan** (bukan salah konfigurasi Gradle):
+  koneksi TCP loopback antar-proses Java di sandbox VM rusak — client
+  Gradle tidak bisa bicara dengan daemon-nya (`The first result from the
+  daemon was empty`), padahal daemon start normal. Terbukti via matriks
+  isolasi (client Python/curl jalan, client Java gagal ke server apa pun).
+- **Build dijalankan lewat GitHub Actions** (`.github/workflows/android.yml`,
+  runner `ubuntu-latest`, JDK 17 Temurin): `./gradlew assembleDebug`,
+  verifikasi APK (badging, apksigner, zipalign, isi APK), lalu APK disimpan
+  sebagai workflow artifact `AdBlock-Browser-debug-v1.0`.
+- `gradle/wrapper/gradle-wrapper.jar` belum masuk repo (file biner, jalur
+  upload hanya menerima teks). Workflow mengunduhnya dari repo resmi
+  `gradle/gradle` tag v8.7.0 dengan verifikasi SHA-256 kalau belum ada.
+  Supaya repo lengkap, upload jar itu ke `gradle/wrapper/` lewat web GitHub.
+
 ## File yang TIDAK masuk repo
 
 - `debug.keystore` — signing key debug (pribadi, jangan di-commit)
 - `build-apk/` — artefak intermediate build (classes, dex, APK unsigned)
 - `AdBlock_Browser.apk.idsig` — file signature apksigner
+- `local.properties` — lokasi Android SDK lokal (mesin masing-masing)
+- `gradle/wrapper/gradle-wrapper.jar` — SEMENTARA belum masuk repo (biner);
+  lihat bagian migrasi di atas
 - `android/app/src/main/assets/` — salinan `www/` hasil sync build
-  (sumber asli tetap `www/`)
+  (sumber asli tetap `www/`) — hanya berlaku untuk build manual v1.0
