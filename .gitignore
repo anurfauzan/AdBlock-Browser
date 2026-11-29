@@ -7,5 +7,14 @@ debug.keystore
 build-apk/
 *.idsig
 
-# Salinan aset hasil sync build (sumber asli di www/)
-android/app/src/main/assets/
+# File lokal (mesin masing-masing, jangan di-commit)
+local.properties
+
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml

@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.fauzan.adblockbrowser'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.fauzan.adblockbrowser'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Sama seperti build manual lama: javac -source 11 -target 11.
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+
+// Tanpa dependency eksternal: hanya Android SDK (WebView, Activity, dsb).
+dependencies {
+}
