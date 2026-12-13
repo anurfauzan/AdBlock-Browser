@@ -10,8 +10,8 @@ android {
         applicationId 'com.fauzan.adblockbrowser'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
     // Sama seperti build manual lama: javac -source 11 -target 11.

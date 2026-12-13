@@ -5,13 +5,22 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -20,7 +29,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -40,6 +51,9 @@ import java.util.regex.Pattern;
 /**
  * AdBlock Browser - browser Android berbasis WebView dengan pemblokir iklan.
  *
+ * UI ala Safari: bar alamat berbentuk pil di bawah, tombol navigasi ikon.
+ * Video fullscreen (landscape/portrait) ditangani onShowCustomView.
+ *
  * Keamanan:
  * - TIDAK ada JavascriptInterface yang diekspos ke website.
  * - Input pengguna tanpa skema otomatis jadi https:// (HTTPS diutamakan).
@@ -56,15 +70,32 @@ public class MainActivity extends Activity {
     private static final int MAX_HISTORY = 100;
     private static final int MAX_BOOKMARKS = 100;
 
+    // Warna ala Safari (iOS)
+    private static final int COLOR_BAR = Color.parseColor("#F9F9FB");
+    private static final int COLOR_DIVIDER = Color.parseColor("#D1D1D6");
+    private static final int COLOR_PILL = Color.parseColor("#E9E9EB");
+    private static final int COLOR_TEXT = Color.parseColor("#000000");
+    private static final int COLOR_SECONDARY = Color.parseColor("#8E8E93");
+    private static final int COLOR_ACCENT = Color.parseColor("#007AFF");
+    private static final int COLOR_DISABLED = Color.parseColor("#C7C7CC");
+
+    private FrameLayout rootLayout;
+    private LinearLayout contentLayout;
     private WebView webView;
     private EditText urlBar;
     private TextView badge;
     private Button backBtn;
     private Button fwdBtn;
+    private Button reloadBtn;
+    private ProgressBar progressBar;
+
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
 
     private SharedPreferences prefs;
     private boolean adBlockOn = true;
     private int blockedCount = 0;
+    private boolean pageLoading = false;
     private Set<String> blockDomains = new HashSet<String>();
     private String appJs = "";
     private String currentTitle = "";
@@ -82,56 +113,88 @@ public class MainActivity extends Activity {
         webView.loadUrl(HOMEPAGE);
     }
 
-    // ---------- UI (dibangun di Java, tanpa layout XML) ----------
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // ---------- UI ala Safari (dibangun di Java, tanpa layout XML) ----------
 
     private void buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setLayoutParams(new LinearLayout.LayoutParams(
+        Window window = getWindow();
+        window.setStatusBarColor(Color.WHITE);
+        window.setNavigationBarColor(COLOR_BAR);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
+
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.WHITE);
+
+        contentLayout = new LinearLayout(this);
+        contentLayout.setOrientation(LinearLayout.VERTICAL);
+
+        webView = new WebView(this);
+        contentLayout.addView(webView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Garis progres tipis ala Safari, tepat di atas bar bawah
+        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setProgressTintList(ColorStateList.valueOf(COLOR_ACCENT));
+        progressBar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+        progressBar.setVisibility(View.GONE);
+        contentLayout.addView(progressBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
+
+        contentLayout.addView(buildBottomBar());
+        rootLayout.addView(contentLayout, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setBackgroundColor(Color.parseColor("#EEEEEE"));
-        toolbar.setPadding(4, 6, 4, 6);
+        setContentView(rootLayout);
+    }
 
-        backBtn = new Button(this);
-        backBtn.setText("\u2039");
-        backBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (webView.canGoBack()) {
-                    webView.goBack();
-                }
-            }
-        });
+    private LinearLayout buildBottomBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackgroundColor(COLOR_BAR);
 
-        fwdBtn = new Button(this);
-        fwdBtn.setText("\u203A");
-        fwdBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (webView.canGoForward()) {
-                    webView.goForward();
-                }
-            }
-        });
+        View divider = new View(this);
+        divider.setBackgroundColor(COLOR_DIVIDER);
+        bar.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2)));
 
-        Button reloadBtn = new Button(this);
-        reloadBtn.setText("\u27F3");
-        reloadBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                webView.reload();
-            }
-        });
+        // --- Baris pil alamat ---
+        LinearLayout pillRow = new LinearLayout(this);
+        pillRow.setOrientation(LinearLayout.HORIZONTAL);
+        pillRow.setPadding(dp(12), dp(8), dp(12), dp(2));
+
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(COLOR_PILL);
+        pillBg.setCornerRadius(dp(18));
+        pill.setBackground(pillBg);
+        pill.setPadding(dp(10), 0, dp(4), 0);
+
+        badge = new TextView(this);
+        badge.setTextSize(12);
+        badge.setTextColor(COLOR_SECONDARY);
+        updateBadge();
+        pill.addView(badge);
 
         urlBar = new EditText(this);
         urlBar.setHint("Cari atau ketik alamat");
+        urlBar.setHintTextColor(COLOR_SECONDARY);
+        urlBar.setTextColor(COLOR_TEXT);
+        urlBar.setTextSize(16);
+        urlBar.setBackgroundColor(Color.TRANSPARENT);
         urlBar.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         urlBar.setSingleLine(true);
+        urlBar.setGravity(Gravity.CENTER);
         urlBar.setImeOptions(EditorInfo.IME_ACTION_GO);
+        urlBar.setPadding(dp(6), dp(8), dp(6), dp(8));
         urlBar.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
@@ -142,62 +205,71 @@ public class MainActivity extends Activity {
                 return false;
             }
         });
-        LinearLayout.LayoutParams urlParams = new LinearLayout.LayoutParams(
+        urlBar.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    // Ala Safari: ketuk pil -> tampil URL lengkap, teks terpilih
+                    urlBar.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                    if (currentUrl.startsWith("http://") || currentUrl.startsWith("https://")) {
+                        urlBar.setText(currentUrl);
+                    }
+                    urlBar.selectAll();
+                } else {
+                    urlBar.setGravity(Gravity.CENTER);
+                    urlBar.setText(displayUrl());
+                }
+            }
+        });
+        pill.addView(urlBar, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        reloadBtn = iconButton("\u27F3", 18); // ⟳
+        reloadBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (pageLoading) {
+                    webView.stopLoading();
+                } else {
+                    webView.reload();
+                }
+            }
+        });
+        pill.addView(reloadBtn);
+
+        pillRow.addView(pill, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        bar.addView(pillRow);
+
+        // --- Baris tombol ikon: ‹ › ☆ ◷ ☰ ---
+        LinearLayout navRow = new LinearLayout(this);
+        navRow.setOrientation(LinearLayout.HORIZONTAL);
+        navRow.setPadding(dp(4), dp(2), dp(4), dp(6));
+        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 
-        Button goBtn = new Button(this);
-        goBtn.setText("Go");
-        goBtn.setOnClickListener(new View.OnClickListener() {
+        backBtn = iconButton("\u2039", 28); // ‹
+        backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                loadInput();
+                if (webView.canGoBack()) {
+                    webView.goBack();
+                }
             }
         });
 
-        badge = new TextView(this);
-        badge.setPadding(8, 0, 8, 0);
-        updateBadge();
-
-        toolbar.addView(backBtn);
-        toolbar.addView(fwdBtn);
-        toolbar.addView(reloadBtn);
-        toolbar.addView(urlBar, urlParams);
-        toolbar.addView(goBtn);
-        toolbar.addView(badge);
-        root.addView(toolbar);
-
-        webView = new WebView(this);
-        LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        root.addView(webView, webParams);
-
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.HORIZONTAL);
-        bottom.setBackgroundColor(Color.parseColor("#EEEEEE"));
-        bottom.setPadding(4, 6, 4, 6);
-        LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-
-        Button homeBtn = new Button(this);
-        homeBtn.setText("Beranda");
-        homeBtn.setOnClickListener(new View.OnClickListener() {
+        fwdBtn = iconButton("\u203A", 28); // ›
+        fwdBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                webView.loadUrl(HOMEPAGE);
+                if (webView.canGoForward()) {
+                    webView.goForward();
+                }
             }
         });
 
-        Button historyBtn = new Button(this);
-        historyBtn.setText("Riwayat");
-        historyBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showHistory();
-            }
-        });
-
-        Button bookmarkBtn = new Button(this);
-        bookmarkBtn.setText("Bookmark");
+        Button bookmarkBtn = iconButton("\u2606", 22); // ☆
         bookmarkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -205,22 +277,77 @@ public class MainActivity extends Activity {
             }
         });
 
-        Button settingsBtn = new Button(this);
-        settingsBtn.setText("Setelan");
-        settingsBtn.setOnClickListener(new View.OnClickListener() {
+        Button historyBtn = iconButton("\u25F7", 22); // ◷
+        historyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showSettings();
+                showHistory();
             }
         });
 
-        bottom.addView(homeBtn, btnParams);
-        bottom.addView(historyBtn, btnParams);
-        bottom.addView(bookmarkBtn, btnParams);
-        bottom.addView(settingsBtn, btnParams);
-        root.addView(bottom);
+        Button menuBtn = iconButton("\u2630", 20); // ☰
+        menuBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showMenu();
+            }
+        });
 
-        setContentView(root);
+        navRow.addView(backBtn, navParams);
+        navRow.addView(fwdBtn, navParams);
+        navRow.addView(bookmarkBtn, navParams);
+        navRow.addView(historyBtn, navParams);
+        navRow.addView(menuBtn, navParams);
+        bar.addView(navRow);
+
+        updateNavButtons();
+        return bar;
+    }
+
+    private Button iconButton(String glyph, int textSizeSp) {
+        Button b = new Button(this);
+        b.setText(glyph);
+        b.setTextSize(textSizeSp);
+        b.setTextColor(COLOR_ACCENT);
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setPadding(dp(6), dp(2), dp(6), dp(2));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        return b;
+    }
+
+    private void updateNavButtons() {
+        if (backBtn == null || webView == null) {
+            return;
+        }
+        boolean canBack = webView.canGoBack();
+        boolean canFwd = webView.canGoForward();
+        backBtn.setEnabled(canBack);
+        fwdBtn.setEnabled(canFwd);
+        backBtn.setTextColor(canBack ? COLOR_ACCENT : COLOR_DISABLED);
+        fwdBtn.setTextColor(canFwd ? COLOR_ACCENT : COLOR_DISABLED);
+    }
+
+    /** Tampilan pil saat tidak diedit: cukup nama domain, ala Safari. */
+    private String displayUrl() {
+        if (currentUrl == null
+                || !(currentUrl.startsWith("http://") || currentUrl.startsWith("https://"))) {
+            return "";
+        }
+        String host = Uri.parse(currentUrl).getHost();
+        if (host == null) {
+            return currentUrl;
+        }
+        if (host.startsWith("www.")) {
+            host = host.substring(4);
+        }
+        return host;
+    }
+
+    private void refreshUrlBar() {
+        if (urlBar != null && !urlBar.hasFocus()) {
+            urlBar.setText(displayUrl());
+        }
     }
 
     // ---------- WebView ----------
@@ -234,6 +361,9 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // Suara: izinkan media diputar dengan suara tanpa harus ada gestur
+        // tambahan (bawaan WebView memblokir autoplay bersuara -> video bisu).
+        s.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -265,23 +395,20 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 currentUrl = url;
-                if (!urlBar.hasFocus() && !url.startsWith("file://")) {
-                    urlBar.setText(url);
-                }
+                pageLoading = true;
+                reloadBtn.setText("\u2715"); // ✕ berhenti memuat
+                refreshUrlBar();
+                updateNavButtons();
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 currentUrl = url;
-                backBtn.setEnabled(webView.canGoBack());
-                fwdBtn.setEnabled(webView.canGoForward());
-                if (!urlBar.hasFocus()) {
-                    if (url.startsWith("file://")) {
-                        urlBar.setText("");
-                    } else {
-                        urlBar.setText(url);
-                    }
-                }
+                pageLoading = false;
+                reloadBtn.setText("\u27F3"); // ⟳ muat ulang
+                progressBar.setVisibility(View.GONE);
+                updateNavButtons();
+                refreshUrlBar();
                 addHistory(currentTitle, url);
                 if (adBlockOn && (url.startsWith("http://") || url.startsWith("https://"))
                         && appJs != null && !appJs.isEmpty()) {
@@ -299,7 +426,80 @@ public class MainActivity extends Activity {
             public void onReceivedTitle(WebView view, String title) {
                 currentTitle = title;
             }
+
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (newProgress >= 100) {
+                    progressBar.setVisibility(View.GONE);
+                } else {
+                    progressBar.setVisibility(View.VISIBLE);
+                    progressBar.setProgress(newProgress);
+                }
+            }
+
+            // Fullscreen video HTML5 (landscape maupun portrait mengikuti
+            // orientasi HP; tidak lagi dikunci portrait di manifest).
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                customView = view;
+                customViewCallback = callback;
+                contentLayout.setVisibility(View.GONE);
+                rootLayout.setBackgroundColor(Color.BLACK);
+                rootLayout.addView(customView, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+                getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                applyImmersiveMode(true);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                if (customView == null) {
+                    return;
+                }
+                rootLayout.removeView(customView);
+                customView = null;
+                customViewCallback = null;
+                contentLayout.setVisibility(View.VISIBLE);
+                rootLayout.setBackgroundColor(Color.WHITE);
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                applyImmersiveMode(false);
+            }
         });
+    }
+
+    private void applyImmersiveMode(boolean immersive) {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller == null) {
+                return;
+            }
+            if (immersive) {
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            } else {
+                controller.show(WindowInsets.Type.systemBars());
+            }
+        } else {
+            View decor = window.getDecorView();
+            if (immersive) {
+                decor.setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+            } else {
+                decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            }
+        }
     }
 
     // Skema non-http(s) (tel:, mailto:, intent:) dibuka aplikasi lain.
@@ -338,11 +538,18 @@ public class MainActivity extends Activity {
         }
         webView.loadUrl(url);
         urlBar.clearFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(urlBar.getWindowToken(), 0);
+        }
     }
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
+        if (customView != null && customViewCallback != null) {
+            // Keluar dari fullscreen video dulu (memicu onHideCustomView)
+            customViewCallback.onCustomViewHidden();
+        } else if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
             super.onBackPressed();
@@ -355,6 +562,39 @@ public class MainActivity extends Activity {
             webView.destroy();
         }
         super.onDestroy();
+    }
+
+    // ---------- Menu ----------
+
+    private void showMenu() {
+        final String[] items = new String[]{
+                "\u2302  Beranda",
+                "\u2606  Tambah bookmark halaman ini",
+                "\uD83D\uDEE1  AdBlock: " + (adBlockOn ? "ON (ketuk untuk matikan)"
+                        : "OFF (ketuk untuk nyalakan)")
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Menu")
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) {
+                            webView.loadUrl(HOMEPAGE);
+                        } else if (which == 1) {
+                            addBookmark();
+                        } else if (which == 2) {
+                            adBlockOn = !adBlockOn;
+                            prefs.edit().putBoolean("adblock_on", adBlockOn).apply();
+                            updateBadge();
+                            Toast.makeText(MainActivity.this,
+                                    adBlockOn ? "AdBlock diaktifkan" : "AdBlock dimatikan",
+                                    Toast.LENGTH_SHORT).show();
+                            webView.reload();
+                        }
+                    }
+                })
+                .setNegativeButton("Tutup", null)
+                .show();
     }
 
     // ---------- AdBlock ----------
@@ -563,29 +803,5 @@ public class MainActivity extends Activity {
         }
         saveList("bookmarks", list);
         Toast.makeText(this, "Bookmark ditambahkan", Toast.LENGTH_SHORT).show();
-    }
-
-    // ---------- Setelan ----------
-
-    private void showSettings() {
-        final String[] items = new String[]{"AdBlock ON", "AdBlock OFF"};
-        new AlertDialog.Builder(this)
-                .setTitle("Pengaturan")
-                .setSingleChoiceItems(items, adBlockOn ? 0 : 1,
-                        new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                adBlockOn = (which == 0);
-                                prefs.edit().putBoolean("adblock_on", adBlockOn).apply();
-                                updateBadge();
-                                Toast.makeText(MainActivity.this,
-                                        adBlockOn ? "AdBlock diaktifkan" : "AdBlock dimatikan",
-                                        Toast.LENGTH_SHORT).show();
-                                dialog.dismiss();
-                                webView.reload();
-                            }
-                        })
-                .setNegativeButton("Tutup", null)
-                .show();
     }
 }
